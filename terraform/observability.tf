@@ -8,9 +8,66 @@ resource "aws_cloudwatch_log_group" "search" {
   retention_in_days = var.log_retention_days
 }
 
+data "aws_iam_policy_document" "sns_kms" {
+  statement {
+    sid = "RootAccountKeyAdministration"
+    actions = [
+      "kms:Create*",
+      "kms:Describe*",
+      "kms:Enable*",
+      "kms:List*",
+      "kms:Put*",
+      "kms:Update*",
+      "kms:Revoke*",
+      "kms:Disable*",
+      "kms:Get*",
+      "kms:Delete*",
+      "kms:TagResource",
+      "kms:UntagResource",
+      "kms:ScheduleKeyDeletion",
+      "kms:CancelKeyDeletion",
+    ]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid = "AllowCloudWatchAndSNSUse"
+    actions = [
+      "kms:Decrypt",
+      "kms:GenerateDataKey*",
+    ]
+    resources = ["*"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "sns.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+resource "aws_kms_key" "sns_alerts" {
+  description             = "Customer-managed KMS key for ${local.name_prefix} SNS operational alerts"
+  deletion_window_in_days = 7
+  enable_key_rotation     = true
+  policy                  = data.aws_iam_policy_document.sns_kms.json
+}
+
+resource "aws_kms_alias" "sns_alerts" {
+  name          = "alias/${local.name_prefix}-sns-alerts"
+  target_key_id = aws_kms_key.sns_alerts.key_id
+}
+
 resource "aws_sns_topic" "alerts" {
   name              = "${local.name_prefix}-ops-alerts"
-  kms_master_key_id = "alias/aws/sns"
+  kms_master_key_id = aws_kms_key.sns_alerts.arn
 }
 
 resource "aws_sns_topic_subscription" "email" {

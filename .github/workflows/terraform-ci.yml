@@ -40,6 +40,7 @@ jobs:
         with:
           scan-type: "config"
           scan-ref: "terraform"
+          trivyignores: "terraform/.trivyignore.yaml"
           severity: "HIGH,CRITICAL"
           exit-code: "1"
 

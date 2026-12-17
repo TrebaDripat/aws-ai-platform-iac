@@ -1,0 +1,7 @@
+misconfigurations:
+  - id: AVD-AWS-0053
+    statement: "Public Application Load Balancer intentionally serves internet-facing traffic; ECS Fargate, RDS PostgreSQL, and ElastiCache Redis remain in private subnets."
+  - id: AVD-AWS-0054
+    statement: "HTTP listener on port 80 issues a 301 HTTPS redirect whenever acm_certificate_arn is set and acts strictly as a staging convenience fallback when no ACM certificate is supplied."
+  - id: AVD-AWS-0104
+    statement: "Private ECS Fargate tasks require outbound TCP/443 to external LLM providers (Anthropic, OpenAI), Amazon ECR, and AWS Secrets Manager; internal DB/Redis ports remain restricted to VPC CIDR."
