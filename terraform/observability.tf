@@ -9,7 +9,8 @@ resource "aws_cloudwatch_log_group" "search" {
 }
 
 resource "aws_sns_topic" "alerts" {
-  name = "${local.name_prefix}-ops-alerts"
+  name              = "${local.name_prefix}-ops-alerts"
+  kms_master_key_id = "alias/aws/sns"
 }
 
 resource "aws_sns_topic_subscription" "email" {
