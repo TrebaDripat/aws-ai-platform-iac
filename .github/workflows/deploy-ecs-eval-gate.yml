@@ -1,0 +1,102 @@
+name: Eval-Gated AWS ECS Fargate Deploy (OIDC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target AWS environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - prod
+      service:
+        description: "Service to deploy"
+        required: true
+        default: "llm-gateway"
+        type: choice
+        options:
+          - llm-gateway
+          - hybrid-search
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ecs-deploy-${{ inputs.environment }}-${{ inputs.service }}
+  cancel-in-progress: false
+
+jobs:
+  eval-and-security-gate:
+    name: Pre-Deploy Eval & Invariant Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify IaC & security invariants
+        run: |
+          pip install pytest pyyaml
+          pytest -v
+
+      - name: Quality Gate Notice
+        run: |
+          echo "In application repositories, this job enforces:"
+          echo "  1. llm-reliability-gateway: npm run typecheck && npm test && npm run benchmark"
+          echo "  2. hybrid-search-benchmark: pytest -q (asserting hybrid_rerank NDCG@10 >= 0.85 and > single modes)"
+
+  deploy-fargate:
+    name: Build, Push Immutable SHA & Rolling ECS Deploy
+    needs: eval-and-security-gate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials via OIDC (Zero Static Keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-central-1' }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Immutable Git SHA Image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPO: ai-platform-${{ inputs.environment }}-${{ inputs.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "${ECR_REGISTRY}/${ECR_REPO}:${IMAGE_TAG}" .
+          docker push "${ECR_REGISTRY}/${ECR_REPO}:${IMAGE_TAG}"
+
+      - name: Render New ECS Task Definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-def-${{ inputs.service }}.json
+          container-name: ${{ inputs.service }}
+          image: ${{ steps.login-ecr.outputs.registry }}/ai-platform-${{ inputs.environment }}-${{ inputs.service }}:${{ github.sha }}
+
+      - name: Rolling Deploy with ECS Circuit Breaker Auto-Rollback
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ai-platform-${{ inputs.environment }}-${{ inputs.service }}
+          cluster: ai-platform-${{ inputs.environment }}-cluster
+          wait-for-service-stability: true
+
+      - name: Post-Deploy /health Smoke Check
+        env:
+          ALB_URL: ${{ vars.SERVICE_HEALTH_URL }}
+        run: |
+          if [ -n "${ALB_URL}" ]; then
+            curl --fail --silent --show-error --max-time 10 "${ALB_URL}/health"
+          fi

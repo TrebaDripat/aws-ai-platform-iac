@@ -1,0 +1,15 @@
+[project]
+name = "aws-ai-platform-iac"
+version = "1.0.0"
+description = "Production-hardened AWS ECS Fargate Terraform IaC and GitHub Actions OIDC CI/CD with eval gates for containerized AI backend services."
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pyyaml>=6.0.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
