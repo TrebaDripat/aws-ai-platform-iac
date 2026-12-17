@@ -26,8 +26,8 @@ resource "aws_iam_role_policy_attachment" "ecs_exec_managed" {
 
 data "aws_iam_policy_document" "ecs_secrets_read" {
   statement {
-    sid       = "ReadScopedSecretsOnly"
-    actions   = ["secretsmanager:GetSecretValue"]
+    sid     = "ReadScopedSecretsOnly"
+    actions = ["secretsmanager:GetSecretValue"]
     resources = [
       aws_secretsmanager_secret.llm_provider_keys.arn,
       aws_secretsmanager_secret.database_url.arn,
@@ -95,7 +95,7 @@ data "aws_iam_policy_document" "github_deploy_policy" {
   }
 
   statement {
-    sid     = "ECRPushScoped"
+    sid = "ECRPushScoped"
     actions = [
       "ecr:BatchCheckLayerAvailability",
       "ecr:CompleteLayerUpload",
@@ -112,7 +112,7 @@ data "aws_iam_policy_document" "github_deploy_policy" {
   }
 
   statement {
-    sid     = "ECSDeployScoped"
+    sid = "ECSDeployScoped"
     actions = [
       "ecs:DescribeServices",
       "ecs:DescribeTaskDefinition",
@@ -128,8 +128,8 @@ data "aws_iam_policy_document" "github_deploy_policy" {
   }
 
   statement {
-    sid       = "PassECSRolesOnly"
-    actions   = ["iam:PassRole"]
+    sid     = "PassECSRolesOnly"
+    actions = ["iam:PassRole"]
     resources = [
       aws_iam_role.ecs_task_execution.arn,
       aws_iam_role.ecs_task_runtime.arn,
